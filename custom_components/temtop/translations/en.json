@@ -1,0 +1,34 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "bluetooth_confirm": {
+        "description": "Do you want to set up {name}? Close the Temtop app on your phone first."
+      },
+      "user": {
+        "description": "Close the Temtop app on your phone first: the monitor accepts one connection at a time.",
+        "data": {
+          "address": "Monitor"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This monitor is already set up.",
+      "already_in_progress": "This monitor is already being set up.",
+      "no_devices_found": "No Temtop monitor is in range of a Bluetooth adapter or proxy that can connect.",
+      "not_supported": "This device is not a supported Temtop monitor."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "tvoc": {
+        "name": "TVOC"
+      }
+    },
+    "button": {
+      "read_now": {
+        "name": "Read now"
+      }
+    }
+  }
+}
