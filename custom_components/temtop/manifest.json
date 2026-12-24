@@ -11,6 +11,7 @@
       "connectable": true
     }
   ],
+  "categories": ["sensors.air_quality"],
   "codeowners": ["@MenosOcho"],
   "config_flow": true,
   "dependencies": ["bluetooth_adapters"],
@@ -19,5 +20,5 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/MenosOcho/ha-temtop/issues",
   "requirements": [],
-  "version": "0.1.2"
+  "version": "0.1.3"
 }
