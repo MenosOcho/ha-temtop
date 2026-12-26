@@ -91,7 +91,8 @@ class TemtopCoordinator(DataUpdateCoordinator[Reading]):
     def _set_firmware(self, firmware: int) -> None:
         """Show the firmware version on the device page."""
         self.firmware = firmware
-        version = str(firmware)
+        # The monitor sends 21 for what the phone app shows as v2.1.
+        version = f"{firmware // 10}.{firmware % 10}"
         # For the first read, which happens before the entities create the device.
         self.device_info.sw_version = version
         registry = dr.async_get(self.hass)

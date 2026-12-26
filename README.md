@@ -4,8 +4,8 @@ Reads Temtop air quality monitors over Bluetooth, locally and without the app.
 
 | Model | Bluetooth name | Sensors | Status |
 |---|---|---|---|
-| M10+ | `M10+_…` | CO₂, PM2.5, TVOC, AQI, temperature, humidity, battery | Tested on one unit, firmware 26 |
-| C10 (2nd) | `TA6_…` | CO₂, temperature, humidity, battery | Tested on three units |
+| M10+ | `M10+_…` | CO₂, PM2.5, TVOC, AQI, temperature, humidity, battery | Tested on one unit, firmware 2.6 |
+| C10 (2nd) | `TA6_…` | CO₂, temperature, humidity, battery | Tested on three units, firmware 2.1 |
 
 Once an hour it connects, takes one reading and disconnects, to save the
 monitor's battery. After a failed read it retries every 15 minutes, and the last

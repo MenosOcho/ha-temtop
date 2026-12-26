@@ -400,7 +400,7 @@ async def test_firmware_on_the_device_page(hass):
         return device.sw_version
 
     assert mock.call_args.kwargs["want_firmware"]
-    assert version() == "26"
+    assert version() == "2.6"
     mock.return_value = parse_reading(patched(44, b"\x00\x1b"), Model.M10_PLUS)
     await hass.services.async_call(
         "button",
@@ -409,4 +409,4 @@ async def test_firmware_on_the_device_page(hass):
         blocking=True,
     )
     assert not mock.call_args.kwargs["want_firmware"]
-    assert version() == "27"
+    assert version() == "2.7"
