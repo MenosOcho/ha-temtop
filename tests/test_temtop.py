@@ -1,6 +1,7 @@
 """Tests. Frames were captured from a real M10+ by er0603/temtop-m10plus-cli."""
 
-from datetime import timedelta
+import asyncio
+from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 from bleak.backends.device import BLEDevice
@@ -16,6 +17,7 @@ from custom_components.temtop.diagnostics import async_get_config_entry_diagnost
 from custom_components.temtop.protocol import (
     Model,
     build_request,
+    clock_body,
     guid_to_bytes,
     is_valid_frame,
     parse_name,
@@ -23,6 +25,7 @@ from custom_components.temtop.protocol import (
 )
 from homeassistant.config_entries import SOURCE_BLUETOOTH, SOURCE_USER, ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.service_info.bluetooth import BluetoothServiceInfo
 from homeassistant.util import dt as dt_util
 
@@ -30,6 +33,8 @@ FRAME = bytes.fromhex(
     "D5C82BE10C22384E5A0C22384E5A0007EA071D0B3808"
     "003300F50041001D0262001D04010000000100000402001AB5"
 )
+# The clock in FRAME.
+FRAME_TIME = datetime(2026, 7, 29, 11, 56, 8)
 ADDRESS = "A4:C1:38:00:00:01"
 M10 = "M10+_12345678901234567890"
 C10 = "TA6_12345678901234567890"
@@ -40,6 +45,17 @@ def patched(offset, value):
     out[offset : offset + len(value)] = value
     out[-1] = sum(out[2:-1]) & 0xFF
     return bytes(out)
+
+
+def reply(cmd, payload):
+    """Build a reply from the monitor in FRAME."""
+    out = b"\xd5\xc8\x0c" + bytes([cmd]) + FRAME[4:14] + payload
+    return out + bytes([sum(out[2:]) & 0xFF])
+
+
+# What the M10+ answers to a request: a reading that ends after the unit.
+SHORT = reply(0x80, FRAME[14:36])
+SETTINGS = reply(0x84, FRAME[34:46])
 
 
 def info(name):
@@ -131,16 +147,25 @@ class FakeClient:
         self.disconnected = True
 
 
-async def read(client):
+async def read(client, now=FRAME_TIME, want_firmware=True, guid=FRAME[4:14]):
     device = BLEDevice(ADDRESS, M10, None)
-    with patch.object(ble, "establish_connection", AsyncMock(return_value=client)):
-        return await ble.async_read(device, Model.M10_PLUS, bytes(10))
+    with (
+        patch.object(ble, "establish_connection", AsyncMock(return_value=client)),
+        patch.object(ble, "REPLY_TIMEOUT", 0.01),
+    ):
+        return await ble.async_read(
+            device, Model.M10_PLUS, guid, lambda: now, want_firmware
+        )
+
+
+def commands(client):
+    return [w[3] for w in client.writes]
 
 
 async def test_read_skips_noise_and_learns_number():
     other = patched(3, b"\x84")
     client = FakeClient([[b"junk", other], [FRAME]])
-    assert (await read(client)).co2 == 610
+    assert (await read(client, guid=bytes(10))).co2 == 610
     assert client.writes[1][4:14] == FRAME[4:14]
     assert client.disconnected
 
@@ -155,6 +180,64 @@ async def test_read_times_out_and_disconnects():
     with patch.object(ble, "READ_TIMEOUT", 0.01), pytest.raises(TimeoutError):
         await read(client)
     assert client.disconnected
+
+
+async def test_ignored_request_is_repeated():
+    client = FakeClient([[], [FRAME]])
+    assert (await read(client)).co2 == 610
+    assert commands(client) == [0x80, 0x80]
+
+
+async def test_pushed_reading_after_ignored_requests():
+    client = FakeClient([])
+    task = asyncio.create_task(read(client))
+    await asyncio.sleep(0.1)
+    assert commands(client) == [0x80] * 3
+    client.callback(None, bytearray(FRAME))
+    assert (await task).co2 == 610
+
+
+def test_clock_and_firmware():
+    r = parse_reading(FRAME, Model.M10_PLUS)
+    assert (r.device_time, r.firmware) == (FRAME_TIME, 26)
+    assert parse_reading(patched(17, b"\x00"), Model.C10).device_time is None
+    assert parse_reading(SHORT, Model.M10_PLUS).firmware is None
+    assert clock_body(FRAME_TIME) == FRAME[15:22]
+
+
+@pytest.mark.parametrize("seconds", [-120, 0, 120])
+async def test_right_clock_is_left_alone(seconds):
+    client = FakeClient([[FRAME]])
+    await read(client, FRAME_TIME + timedelta(seconds=seconds))
+    assert commands(client) == [0x80]
+
+
+@pytest.mark.parametrize("seconds", [-121, 121, 86400])
+@pytest.mark.parametrize("answer", [[reply(0x83, b"\x01")], []])
+async def test_wrong_clock_is_set(seconds, answer):
+    now = FRAME_TIME + timedelta(seconds=seconds)
+    client = FakeClient([[FRAME], answer])
+    assert (await read(client, now)).co2 == 610
+    assert set(commands(client)[1:]) == {0x83}
+    assert client.writes[1] == build_request(0x83, FRAME[4:14], clock_body(now))
+    assert client.disconnected
+
+
+async def test_senseless_clock_is_set():
+    client = FakeClient([[patched(17, b"\x00")], [reply(0x83, b"\x01")]])
+    await read(client)
+    assert commands(client) == [0x80, 0x83]
+
+
+async def test_firmware_is_asked_only_when_wanted_and_missing():
+    client = FakeClient([[SHORT], [SETTINGS]])
+    assert (await read(client)).firmware == 26
+    assert commands(client) == [0x80, 0x84]
+    client = FakeClient([[SHORT]])
+    assert (await read(client, want_firmware=False)).firmware is None
+    assert commands(client) == [0x80]
+    client = FakeClient([[SHORT]])
+    assert (await read(client)).co2 == 610
 
 
 async def setup(hass, model="M10+", name=M10, result=None, error=None):
@@ -305,3 +388,25 @@ async def test_failed_first_read_waits_for_the_retry_interval(hass, freezer):
         await hass.async_block_till_done(wait_background_tasks=True)
         assert mock.call_count == calls
     assert hass.states.get(co2).state == "610"
+
+
+async def test_firmware_on_the_device_page(hass):
+    e, mock = await setup(hass)
+
+    def version():
+        registry = dr.async_get(hass)
+        identifier = ("temtop", ADDRESS)
+        device = registry.async_get_device_by_identifier(identifier, e.entry_id)
+        return device.sw_version
+
+    assert mock.call_args.kwargs["want_firmware"]
+    assert version() == "26"
+    mock.return_value = parse_reading(patched(44, b"\x00\x1b"), Model.M10_PLUS)
+    await hass.services.async_call(
+        "button",
+        "press",
+        {"entity_id": "button.temtop_m10_7890_read_now"},
+        blocking=True,
+    )
+    assert not mock.call_args.kwargs["want_firmware"]
+    assert version() == "27"

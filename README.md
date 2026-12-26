@@ -10,8 +10,13 @@ Reads Temtop air quality monitors over Bluetooth, locally and without the app.
 Once an hour it connects, takes one reading and disconnects, to save the
 monitor's battery. After a failed read it retries every 15 minutes, and the last
 values stay visible for up to 3 hours. The **Read now** button takes a reading on
-demand. A read usually takes 10 to 60 seconds, because the monitor only sends
-values on its own schedule.
+demand. A read can take up to a minute, because a monitor sometimes ignores
+requests and only sends values on its own schedule.
+
+Every reading carries the monitor's clock. If it is more than two minutes off,
+the integration sets it to Home Assistant's local time, as the phone app does.
+The device page shows the firmware version. Firmware updates, calibration, units
+and the stored history are left to the app.
 
 ## Requirements
 
@@ -55,6 +60,7 @@ pytest
 
 Built on [er0603/temtop-m10plus-cli](https://github.com/er0603/temtop-m10plus-cli)
 (MIT) and [JohnJocoo/hacs-temtop](https://github.com/JohnJocoo/hacs-temtop)
-(Apache-2.0). See [NOTICE](NOTICE). Not affiliated with Temtop or Elitech.
+(Apache-2.0). The clock command comes from the protocol notes of
+[denisvmedia/temtop-cli](https://github.com/denisvmedia/temtop-cli) (MIT). See [NOTICE](NOTICE). Not affiliated with Temtop or Elitech.
 
 Licensed under Apache-2.0.

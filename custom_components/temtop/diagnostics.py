@@ -32,4 +32,6 @@ async def async_get_config_entry_diagnostics(
         "aqi": reading.aqi,
         "tvoc": reading.tvoc,
         "battery_bars": reading.battery_bars,
+        "device_time": reading.device_time,
+        "firmware": coordinator.firmware,
     }

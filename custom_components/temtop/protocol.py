@@ -1,6 +1,7 @@
 """Temtop BLE frames: pure functions over bytes, no I/O.
 
-Derived from er0603/temtop-m10plus-cli (MIT). See NOTICE.
+Derived from er0603/temtop-m10plus-cli (MIT). The clock command and its body
+follow the protocol notes of denisvmedia/temtop-cli (MIT). See NOTICE.
 
     request:   5A A5 <len>    <cmd> <guid[10]> <body...>    <checksum>
     response:  D5 C8 <status> <cmd> <guid[10]> <payload...> <checksum>
@@ -11,6 +12,7 @@ Derived from er0603/temtop-m10plus-cli (MIT). See NOTICE.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 import re
 
@@ -20,13 +22,21 @@ WRITE_UUID = "00010203-0405-0607-0809-0a0b0c0d2b11"
 REQUEST_MAGIC = b"\x5a\xa5"
 RESPONSE_MAGIC = b"\xd5\xc8"
 
+# Never guess commands: 0x85, 0x89 and 0x8A start calibrations and 0x72 updates
+# the firmware.
 CMD_CURRENT = 0x80
+CMD_SET_CLOCK = 0x83
+CMD_SETTINGS = 0x84
 CMD_PUSH = 0xE1
 SENSOR_COMMANDS = (CMD_CURRENT, CMD_PUSH)
 
 GUID_SLICE = slice(4, 14)
 # Last offset read by parse_reading (battery); the checksum comes after it.
 MIN_READING_LENGTH = 36
+# The settings follow the values in long readings, so the firmware version is in
+# those and in the settings reply, 20 bytes earlier.
+READING_FIRMWARE = 44
+SETTINGS_FIRMWARE = 24
 
 # The M10+ sometimes advertises this dummy number instead of its own.
 PLACEHOLDER_GUID = "01234567890123456789"
@@ -59,6 +69,11 @@ class Reading:
     pm25: float | None
     aqi: int | None
     tvoc: int | None
+    # When the monitor measured, by its own clock in local time. None if it makes
+    # no sense.
+    device_time: datetime | None
+    # Short readings do not carry it.
+    firmware: int | None
     raw: bytes
 
 
@@ -78,6 +93,32 @@ def build_request(cmd: int, guid: bytes, body: bytes = b"\x01") -> bytes:
     """Build a request frame."""
     payload = bytes([len(body) + 11, cmd]) + guid + body
     return REQUEST_MAGIC + payload + bytes([sum(payload) & 0xFF])
+
+
+def clock_body(now: datetime) -> bytes:
+    """Build the body that sets the clock. The monitor knows no time zones."""
+    return now.year.to_bytes(2, "big") + bytes(
+        (now.month, now.day, now.hour, now.minute, now.second)
+    )
+
+
+def _parse_clock(data: bytes) -> datetime | None:
+    try:
+        return datetime(int.from_bytes(data[:2], "big"), *data[2:7])
+    except ValueError:
+        return None
+
+
+def _parse_firmware(frame: bytes, offset: int) -> int | None:
+    # The last byte is the checksum.
+    if len(frame) < offset + 3:
+        return None
+    return int.from_bytes(frame[offset : offset + 2], "big")
+
+
+def parse_settings_firmware(frame: bytes) -> int | None:
+    """Get the firmware version from a valid settings reply."""
+    return _parse_firmware(frame, SETTINGS_FIRMWARE)
 
 
 def is_valid_frame(frame: bytes) -> bool:
@@ -118,5 +159,7 @@ def parse_reading(frame: bytes, model: Model) -> Reading:
         pm25=u16(22) / 10 if full else None,
         aqi=u16(28) if full else None,
         tvoc=u16(32) if full else None,
+        device_time=_parse_clock(frame[15:22]),
+        firmware=_parse_firmware(frame, READING_FIRMWARE),
         raw=frame,
     )

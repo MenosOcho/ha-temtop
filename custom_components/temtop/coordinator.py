@@ -14,6 +14,7 @@ from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ADDRESS, CONF_MODEL
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH, DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -51,6 +52,8 @@ class TemtopCoordinator(DataUpdateCoordinator[Reading]):
         self.address: str = entry.data[CONF_ADDRESS]
         self.model = Model(entry.data[CONF_MODEL])
         self.last_read: datetime | None = None
+        self.firmware: int | None = None
+        self._firmware_asked = False
         self.device_info = DeviceInfo(
             connections={(CONNECTION_BLUETOOTH, self.address)},
             identifiers={(DOMAIN, self.address)},
@@ -80,7 +83,22 @@ class TemtopCoordinator(DataUpdateCoordinator[Reading]):
             raise
         self.update_interval = SCAN_INTERVAL
         self.last_read = dt_util.utcnow()
+        self._firmware_asked = True
+        if reading.firmware is not None and reading.firmware != self.firmware:
+            self._set_firmware(reading.firmware)
         return reading
+
+    def _set_firmware(self, firmware: int) -> None:
+        """Show the firmware version on the device page."""
+        self.firmware = firmware
+        version = str(firmware)
+        # For the first read, which happens before the entities create the device.
+        self.device_info.sw_version = version
+        registry = dr.async_get(self.hass)
+        if device := registry.async_get_device_by_identifier(
+            (DOMAIN, self.address), self.config_entry.entry_id
+        ):
+            registry.async_update_device(device.id, sw_version=version)
 
     async def _async_read(self) -> Reading:
         """Read the monitor once."""
@@ -95,7 +113,13 @@ class TemtopCoordinator(DataUpdateCoordinator[Reading]):
         parsed = parse_name(device.name)
         guid = guid_to_bytes(parsed[1] if parsed else PLACEHOLDER_GUID)
         try:
-            return await async_read(device, self.model, guid)
+            return await async_read(
+                device,
+                self.model,
+                guid,
+                now=lambda: dt_util.now().replace(tzinfo=None),
+                want_firmware=not self._firmware_asked,
+            )
         except TimeoutError as err:
             raise UpdateFailed(f"{self.address} sent no reading in time") from err
         except (BleakError, EOFError, TemtopFrameError) as err:
