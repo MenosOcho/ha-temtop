@@ -1,22 +1,35 @@
 # Temtop for Home Assistant
 
-Reads Temtop air quality monitors over Bluetooth, locally and without the app.
+[![Validate](https://github.com/MenosOcho/ha-temtop/actions/workflows/validate.yml/badge.svg)](https://github.com/MenosOcho/ha-temtop/actions/workflows/validate.yml)
+[![Release](https://img.shields.io/github/v/release/MenosOcho/ha-temtop)](https://github.com/MenosOcho/ha-temtop/releases/latest)
 
-| Model | Bluetooth name | Sensors | Status |
-|---|---|---|---|
-| M10+ | `M10+_…` | CO₂, PM2.5, TVOC, AQI, temperature, humidity, battery | Tested on one unit, firmware 2.6 |
-| C10 (2nd) | `TA6_…` | CO₂, temperature, humidity, battery | Tested on three units, firmware 2.1 |
+Bring your Temtop M10+ and C10 air quality monitors into Home Assistant over
+Bluetooth. Everything stays local: no cloud, no account and no phone app.
 
-Once an hour it connects, takes one reading and disconnects, to save the
-monitor's battery. After a failed read it retries every 15 minutes, and the last
-values stay visible for up to 3 hours. The **Read now** button takes a reading on
-demand. A read can take up to a minute, because a monitor sometimes ignores
-requests and only sends values on its own schedule.
+## Features
 
-Every reading carries the monitor's clock. If it is more than two minutes off,
-the integration sets it to Home Assistant's local time, as the phone app does.
-The device page shows the firmware version. Firmware updates, calibration, units
-and the stored history are left to the app.
+- **Automatic discovery.** Monitors in range show up on their own, ready to add.
+- **Easy on the battery.** It connects once an hour, takes a reading and
+  disconnects.
+- **Whole-home coverage.** Reach distant rooms with ESPHome Bluetooth proxies.
+- **Readings on demand.** Press **Read now** to update without waiting.
+- **Always on time.** The monitor's clock is corrected when it is more than two
+  minutes off.
+- **Firmware at a glance.** The device page shows the version the monitor runs.
+
+## Supported monitors
+
+| | M10+ | C10 (2nd) |
+|---|:---:|:---:|
+| CO₂ | ✓ | ✓ |
+| Temperature | ✓ | ✓ |
+| Humidity | ✓ | ✓ |
+| Battery | ✓ | ✓ |
+| PM2.5 | ✓ | |
+| TVOC | ✓ | |
+| AQI | ✓ | |
+| Bluetooth name | `M10+_…` | `TA6_…` |
+| Tested with | 1 unit, firmware 2.6 | 3 units, firmware 2.1 |
 
 ## Requirements
 
@@ -36,6 +49,16 @@ of your configuration.
 
 Restart Home Assistant. Monitors in range then show up under
 Settings > Devices & services.
+
+## How it works
+
+A reading usually takes less than 10 seconds. It can take up to two minutes,
+because a monitor sometimes ignores requests and only sends values on its own
+schedule. After a failed read it retries every 15 minutes, and the last values
+stay visible for up to 3 hours.
+
+Firmware updates, calibration, units and the stored history are left to the
+Temtop app.
 
 ## Range
 
