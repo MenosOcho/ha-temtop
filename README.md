@@ -58,9 +58,16 @@ pytest
 
 ## Credits
 
-Built on [er0603/temtop-m10plus-cli](https://github.com/er0603/temtop-m10plus-cli)
-(MIT) and [JohnJocoo/hacs-temtop](https://github.com/JohnJocoo/hacs-temtop)
-(Apache-2.0). The clock command comes from the protocol notes of
-[denisvmedia/temtop-cli](https://github.com/denisvmedia/temtop-cli) (MIT). See [NOTICE](NOTICE). Not affiliated with Temtop or Elitech.
+This is an independent project. It started from code in
+[JohnJocoo/hacs-temtop](https://github.com/JohnJocoo/hacs-temtop) (Apache-2.0),
+an integration for the C1+, and
+[er0603/temtop-m10plus-cli](https://github.com/er0603/temtop-m10plus-cli) (MIT),
+a command line reader for the M10+. Parts of both remain. Home Assistant support
+for the M10+ and the C10, clock correction, firmware version, request retries and
+diagnostics were added here.
+
+The clock command comes from the protocol notes of
+[denisvmedia/temtop-cli](https://github.com/denisvmedia/temtop-cli) (MIT). See
+[NOTICE](NOTICE). Not affiliated with Temtop or Elitech.
 
 Licensed under Apache-2.0.
